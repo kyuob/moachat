@@ -1,0 +1,22 @@
+# macOS / OS
+.DS_Store
+._*
+
+# Build artifacts & signed app bundles
+dist/
+
+# Local runtime databases & logs
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+.ai-council/
+
+# Large full-res raw generations (optimized assets live in mac/Resources/ and docs/images/)
+assets/avatars-raw/
+assets/brand-raw/
+
+# Dependencies & local env
+node_modules/
+.env
+.env.*
