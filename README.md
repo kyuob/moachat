@@ -1,7 +1,7 @@
-# AI Council
+# MoaChat
 
 <p align="center">
-  <img src="docs/images/cover.png" alt="AI Council — Multi-AI Group Chatroom for macOS" width="100%">
+  <img src="docs/images/cover.png" alt="MoaChat — Multi-AI Group Chatroom for macOS" width="100%">
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 
 ---
 
-## Why AI Council?
+## Why MoaChat?
 
 - **Zero API keys required to start**: Automatically discovers official CLI tools already signed in on your Mac (`codex` → Dots, `claude` → Duet, `agy`/`gemini` → Spark) and local free models (`Ollama` → Kanana).
 - **Warm storybook macOS UI**: Native SwiftUI (macOS 13+) with unified Light (*Warm Paper*) and Dark (*Espresso*) themes, **50 illustrated animal profile avatars**, custom nicknames, and conversation rename/delete.
@@ -33,7 +33,7 @@
 
 ## Quick Start (Build Standalone `.app` on macOS 13+)
 
-**Requirements**: macOS 13.0+, Xcode Command Line Tools (`swiftc`), and [Bun](https://bun.sh) (only needed to build; the built `AICouncil.app` bundles a standalone compiled core binary).
+**Requirements**: macOS 13.0+, Xcode Command Line Tools (`swiftc`), and [Bun](https://bun.sh) (only needed to build; the built `MoaChat.app` bundles a standalone compiled core binary).
 
 ```sh
 # 1. Run all tests
@@ -43,7 +43,7 @@ bun test tests
 sh mac/build.sh
 
 # 3. Launch
-open dist/AICouncil.app
+open dist/MoaChat.app
 ```
 
 > **Note on Gatekeeper & Code Signing**: `mac/build.sh` automatically signs with your local `Apple Development` certificate if present (so macOS Accessibility permission persists across rebuilds), or falls back to ad-hoc signing (`-`). Unsigned/ad-hoc `.app` bundles shared directly may be blocked by macOS Gatekeeper unless built locally or notarized.
@@ -68,14 +68,14 @@ bun run src/cli.ts mcp
 - **Meta Muse (`Muse.app`)**: Requires macOS **Accessibility** permission (`System Settings → Privacy & Security → Accessibility`). Please respect each third-party service's terms of use; UI changes in Muse may affect Accessibility extraction.
 - **Email Assistant (Experimental)**: Requires macOS **Mail** automation permission and an email-capable assistant address.
 - **Claude Desktop MCP Backup & Restore**: One-click installation backs up `~/Library/Application Support/Claude/claude_desktop_config.json` to `claude_desktop_config.backup.json` before merging. To revert, restore the backup file and restart Claude Desktop.
-- **Trademarks**: OpenAI/ChatGPT/Codex, Anthropic/Claude, Google/Gemini, Meta/Meta Muse, Ollama, Apple/macOS, and Naver are trademarks of their respective owners. AI Council is an independent, unofficial open-source project.
+- **Trademarks**: OpenAI/ChatGPT/Codex, Anthropic/Claude, Google/Gemini, Meta/Meta Muse, Ollama, Apple/macOS, and Naver are trademarks of their respective owners. MoaChat is an independent, unofficial open-source project.
 
 ---
 
 ## Project Structure
 
 ```text
-ai-council/
+moachat/
 ├── src/                    # Zero-dependency Bun/TypeScript core, adapters, MCP server
 ├── mac/                    # Native SwiftUI macOS 13+ app, build script, AppIcon, 50 avatars
 ├── tests/                  # Deterministic unit & integration tests (bun test)

@@ -4,7 +4,7 @@ All source code in this repository is licensed under the [MIT License](./LICENSE
 
 ## Visual Assets (`mac/Resources/` & `docs/images/`)
 
-The following visual assets included in this repository were AI-generated specifically for the AI Council open-source project using OpenAI image generation (`gpt-image-2` via Codex):
+The following visual assets included in this repository were AI-generated specifically for the MoaChat open-source project using OpenAI image generation (`gpt-image-2` via Codex):
 
 - **50 Animal Profile Avatars**: `mac/Resources/Avatars/*.png` (256×256 optimized PNGs)
 - **macOS Application Icon**: `mac/Resources/AppIcon.icns`

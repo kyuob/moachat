@@ -2,7 +2,7 @@
 
 ## Security Architecture
 
-AI Council is designed to run locally on macOS with minimal attack surface:
+MoaChat is designed to run locally on macOS with minimal attack surface:
 
 1. **No Open Network Listeners**: The macOS SwiftUI app communicates with the core engine strictly over private child-process `stdin`/`stdout` JSONL pipes. No `127.0.0.1` HTTP or WebSocket server is opened.
 2. **Credential Hygiene**:

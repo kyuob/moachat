@@ -3,7 +3,7 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 dist="$root/dist"
-bundle="$dist/AICouncil.app"
+bundle="$dist/MoaChat.app"
 bun_bin=${BUN_BIN:-$(command -v bun || echo "$HOME/.bun/bin/bun")}
 mkdir -p "$bundle/Contents/MacOS"
 scratch=$(mktemp -d "$dist/.mac-build.XXXXXXXX")
@@ -29,7 +29,7 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key>
     <string>dev.aicouncil.mac</string>
     <key>CFBundleName</key>
-    <string>AI Council</string>
+    <string>MoaChat</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

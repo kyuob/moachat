@@ -1,7 +1,7 @@
-# AI Council (AI 비서 단톡방)
+# MoaChat (모아챗 · AI 비서 단톡방)
 
 <p align="center">
-  <img src="docs/images/cover.png" alt="AI Council — macOS 멀티 AI 비서 단톡방" width="100%">
+  <img src="docs/images/cover.png" alt="MoaChat — macOS 멀티 AI 비서 단톡방" width="100%">
 </p>
 
 <p align="center">
@@ -46,7 +46,7 @@ bun test tests
 sh mac/build.sh
 
 # 3. 실행
-open dist/AICouncil.app
+open dist/MoaChat.app
 ```
 
 > **서명 & Gatekeeper 안내**: 로컬에 `Apple Development` 인증서가 있으면 `mac/build.sh`가 자동으로 서명해 재빌드해도 손쉬운 사용 권한이 유지됩니다. 인증서가 없으면 ad-hoc 서명(`-`)으로 빌드됩니다.
@@ -59,7 +59,7 @@ open dist/AICouncil.app
 - **Meta Muse (`Muse.app`)**: **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용** 권한이 필요합니다. 타사 서비스의 이용약관을 준수해 사용해 주세요.
 - **이메일 비서 (실험실)**: Mac `Mail` 앱 자동화 권한과 자동 답장이 가능한 이메일 비서 주소가 필요합니다.
 - **Claude Desktop MCP 백업/복원**: 등록 시 `~/Library/Application Support/Claude/claude_desktop_config.json`이 `claude_desktop_config.backup.json`으로 백업됩니다. 복원하려면 백업 파일을 원본 위치로 덮어쓴 뒤 Claude Desktop을 재시작하세요.
-- **상표 고지**: OpenAI/ChatGPT/Codex, Anthropic/Claude, Google/Gemini, Meta/Meta Muse, Ollama, Apple/macOS, Naver는 각 권리사의 상표이며, AI Council은 비공식 독립 오픈소스 프로젝트입니다.
+- **상표 고지**: OpenAI/ChatGPT/Codex, Anthropic/Claude, Google/Gemini, Meta/Meta Muse, Ollama, Apple/macOS, Naver는 각 권리사의 상표이며, MoaChat은 비공식 독립 오픈소스 프로젝트입니다.
 
 ---
 

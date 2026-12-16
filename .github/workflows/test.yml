@@ -16,4 +16,4 @@ jobs:
       - name: Build macOS app (ad-hoc)
         run: sh mac/build.sh
       - name: Verify app code signature
-        run: codesign --verify --deep --strict dist/AICouncil.app
+        run: codesign --verify --deep --strict dist/MoaChat.app

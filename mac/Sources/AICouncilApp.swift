@@ -20,7 +20,7 @@ struct AICouncilApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("AI 비서 단톡방") {
+        WindowGroup("MoaChat") {
             ContentView(council: delegate.council)
                 .frame(minWidth: 820, minHeight: 580)
                 .tint(CouncilTheme.accent)
