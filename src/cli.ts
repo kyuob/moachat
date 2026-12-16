@@ -40,7 +40,8 @@ export async function loadCouncilConfig(path: string) {
   return configureCouncil(config);
 }
 
-function configureCouncil(config: unknown, stdinOnly = false) {
+function configureCouncil(config: unknown, macBridge?: MacAppBridge) {
+  const stdinOnly = !!macBridge;
   if (!isRecord(config) || !Array.isArray(config.participants) || (!stdinOnly && !config.participants.length)) {
     throw new Error("Configuration requires participants and a synthesizer");
   }
@@ -103,6 +104,12 @@ function configureCouncil(config: unknown, stdinOnly = false) {
       replyTimeoutMs: item.timeoutSec === undefined ? undefined : item.timeoutSec * 1000 }));
   }
   const controller = config.controller ?? config.synthesizer ?? cliAssistants[0]?.id;
+  if (controller === "apple-local" && macBridge) {
+    const synthesizer = createMacAppParticipant({
+      bridge: macBridge, appId: controller, label: "Apple 온디바이스 (종합)",
+    });
+    return { participants, synthesizer, secrets };
+  }
   if (isCliId(controller)) {
     const synthesizer = createLocalCliParticipant({ id: controller, label: `${controller} (종합)` });
     return { participants, synthesizer, secrets };
@@ -166,6 +173,21 @@ async function serveBridge() {
         send({ type: "mcp_install_result", reqId, ok, message, configPath });
         return;
       }
+      if (action === "rename_thread" || action === "delete_thread") {
+        const id = request.threadId ?? reqId;
+        if (typeof id !== "string") throw new Error("Invalid thread ID");
+        for (const runId of active.keys()) {
+          if ((store.load(runId)?.threadId ?? runId) === id) throw new Error("Cannot modify an active run");
+        }
+        if (action === "rename_thread") {
+          if (typeof request.title !== "string") throw new Error("Invalid title");
+          store.renameThread(id, request.title);
+        } else {
+          store.deleteThread(id);
+        }
+        send({ type: "history", reqId, runs: store.threadHistory(20) });
+        return;
+      }
       if (action === "rename_run" || action === "delete_run") {
         const id = request.runId === undefined ? reqId : request.runId;
         if (typeof id !== "string") throw new Error("Invalid run ID");
@@ -182,7 +204,7 @@ async function serveBridge() {
       if (action === "history") {
         const limit = request.limit === undefined ? 20 : request.limit;
         if (!isLimit(limit) || !Number.isSafeInteger(limit)) throw new Error("Invalid history limit");
-        send({ type: "history", reqId, runs: store.history(limit) });
+        send({ type: "history", reqId, runs: request.groupByThread === true ? store.threadHistory(limit) : store.history(limit) });
         return;
       }
       if (request.type === "cancel") {
@@ -200,9 +222,13 @@ async function serveBridge() {
           typeof useDemo !== "boolean" || !Array.isArray(externalReplies)) {
         throw new Error("Invalid bridge run arguments");
       }
+      const { threadId, conversationHistory = [] } = request;
+      if ((threadId !== undefined && typeof threadId !== "string") || !Array.isArray(conversationHistory) ||
+          conversationHistory.some(turn => !isRecord(turn) || typeof turn.question !== "string" ||
+            typeof turn.summary !== "string")) throw new Error("Invalid conversation history");
       const configuration = useDemo
         ? { ...demoParticipants(), secrets: [] }
-        : configureCouncil({ participants: [], ...request }, true);
+        : configureCouncil({ participants: [], ...request }, macAppBridge);
       secrets = configuration.secrets;
       if (useDemo) {
         // Give the parent time to render the run and send a cancellation during the demo.
@@ -215,12 +241,14 @@ async function serveBridge() {
         }
       }
       const { macAppAssistants = [] } = request;
-      if (!Array.isArray(macAppAssistants) || macAppAssistants.length > 1) {
-        throw new Error("Expected at most one Meta Muse assistant");
+      if (!Array.isArray(macAppAssistants) || macAppAssistants.length > 2) {
+        throw new Error("Invalid Mac app assistants");
       }
+      const appIds = new Set<string>();
       for (const item of macAppAssistants) {
-        if (!isRecord(item) || !isMacAppId(item.id) ||
+        if (!isRecord(item) || !isMacAppId(item.id) || appIds.has(item.id) ||
             (item.label !== undefined && typeof item.label !== "string")) throw new Error("Invalid Mac app assistant");
+        appIds.add(item.id);
         configuration.participants.push(createMacAppParticipant({
           bridge: macAppBridge, appId: item.id, label: item.label,
         }));
@@ -238,7 +266,7 @@ async function serveBridge() {
       let runId: string | undefined;
       try {
         const run = await runCouncil({
-          ...configuration, question, mode, maxCostUsd, maxTotalTokens, store, signal: controller.signal,
+          ...configuration, question, threadId, conversationHistory, mode, maxCostUsd, maxTotalTokens, store, signal: controller.signal,
           onEvent(event) {
             if (event.type === "run.started") {
               runId = event.runId;

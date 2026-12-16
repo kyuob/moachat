@@ -149,18 +149,18 @@ final class CoreBridge {
     private struct HistoryChange: Encodable {
         let id = UUID().uuidString
         let action: String
-        let runId: String
+        let threadId: String
         let title: String?
     }
 
-    func renameRun(id: String, title: String) throws -> String {
-        let request = HistoryChange(action: "rename_run", runId: id, title: title)
+    func renameThread(id: String, title: String) throws -> String {
+        let request = HistoryChange(action: "rename_thread", threadId: id, title: title)
         try send(request)
         return request.id
     }
 
-    func deleteRun(id: String) throws -> String {
-        let request = HistoryChange(action: "delete_run", runId: id, title: nil)
+    func deleteThread(id: String) throws -> String {
+        let request = HistoryChange(action: "delete_thread", threadId: id, title: nil)
         try send(request)
         return request.id
     }

@@ -10,7 +10,12 @@ scratch=$(mktemp -d "$dist/.mac-build.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export TMPDIR="$scratch"
 
-swiftc -O -parse-as-library \
+set --
+if [ -d "$(xcrun --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework" ]; then
+    set -- -Xlinker -weak_framework -Xlinker FoundationModels
+fi
+
+swiftc "$@" -O -parse-as-library \
     -target "$(uname -m)-apple-macosx13.0" \
     -module-cache-path "$scratch/module-cache" \
     -framework SwiftUI -framework AppKit -framework Security -framework ApplicationServices \

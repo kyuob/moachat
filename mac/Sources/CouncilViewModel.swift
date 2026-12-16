@@ -13,7 +13,7 @@ final class CouncilViewModel: ObservableObject {
     })
     private var runRequestID: String?
     private var historyRequestID: String?
-    private var historyChangeID: String?
+    @Published private var historyChangeID: String?
     private var cancelRequestID: String?
     private var activeRunID: String?
     private var queuedMacRequests: Set<String> = []
@@ -34,6 +34,10 @@ final class CouncilViewModel: ObservableObject {
     @Published private(set) var mcpInstalled = false
     @Published private(set) var mcpSnippet = ""
     @Published private(set) var mcpStatus: String?
+    @Published private(set) var appleAvailability = AppleModelBridge.shared.availability
+    private var appleMembers: [String] {
+        appleAvailability == .available && enabledLocal.contains("apple-local") ? ["apple-local"] : []
+    }
     @Published private(set) var installedMacApps: Set<String> = []
     @Published private(set) var accessibilityTrusted = false
     @Published var enabledMacApps: Set<String> = [] {
@@ -55,6 +59,14 @@ final class CouncilViewModel: ObservableObject {
     @Published var error: String?
     @Published private(set) var keyedProviders: Set<Provider> = []
     @Published private(set) var history: [CouncilRun] = []
+    @Published private(set) var selectedThreadID: String?
+    var threads: [ConversationThread] { ConversationThread.grouped(history) }
+    var displayedThreadRuns: [CouncilRun] {
+        guard let selectedThreadID else { return [] }
+        var turns = history.reversed().filter { $0.roomID == selectedThreadID && $0.id != displayedRun?.id }
+        if let displayedRun { turns.append(displayedRun) }
+        return turns
+    }
     @Published private(set) var displayedRun: CouncilRun?
     @Published private(set) var activeQuestion: String?
     @Published private(set) var activeMode: CouncilMode?
@@ -81,6 +93,7 @@ final class CouncilViewModel: ObservableObject {
         bridge.onFailure = { [weak self] message in
             if self?.discoveryID != nil { self?.discoveryError = "비서 찾기가 중단됐어요. 다시 찾아 주세요." }
             if self?.installID != nil { self?.mcpStatus = "연결이 중단됐어요. 다시 시도해 주세요." }
+            self?.historyChangeID = nil
             self?.discoveryID = nil
             self?.installID = nil
             self?.error = message
@@ -89,7 +102,7 @@ final class CouncilViewModel: ObservableObject {
     }
 
     var canSend: Bool {
-        !isRunning && !question.trimmed.isEmpty && (useDemo || (discoveryID == nil && controller != nil)) && validBudget
+        !isRunning && historyChangeID == nil && !question.trimmed.isEmpty && (useDemo || (discoveryID == nil && controller != nil)) && validBudget
     }
 
     private var maxCost: Double? { ProviderSettings.rate(maxCostText.trimmed) }
@@ -112,7 +125,7 @@ final class CouncilViewModel: ObservableObject {
     private var enabledMail: [MailAssistant] {
         mailAvailable ? mailAssistants.filter { $0.enabled && $0.valid } : []
     }
-    var controllerOptions: [String] { localIDs + apiProviders.map(\.id) }
+    var controllerOptions: [String] { localIDs + apiProviders.map(\.id) + appleMembers }
     var controller: String? {
         controllerOptions.contains(preferredController) ? preferredController : controllerOptions.first
     }
@@ -129,6 +142,7 @@ final class CouncilViewModel: ObservableObject {
     }
 
     func refreshMacApps() {
+        appleAvailability = AppleModelBridge.shared.availability
         installedMacApps = Set(MacAssistantApp.allCases.filter { MacAppBridge.shared.isInstalled($0) }.map(\.id))
         accessibilityTrusted = MacAppBridge.isAccessibilityTrusted
     }
@@ -168,6 +182,7 @@ final class CouncilViewModel: ObservableObject {
     }
 
     func shutdown() {
+        AppleModelBridge.shared.cancelAll()
         MacAppBridge.shared.cancelAll()
         bridge.stop()
     }
@@ -217,18 +232,26 @@ final class CouncilViewModel: ObservableObject {
             if local.contains("ollama") {
                 participants.append(try providerRequest(.ollama))
             }
+            let context = displayedThreadRuns.suffix(4).compactMap { turn -> ConversationTurn? in
+                guard turn.status == "completed", let summary = turn.synthesis?.answer else { return nil }
+                return ConversationTurn(question: String(turn.question.prefix(240)), summary: String(summary.prefix(480)))
+            }
             let request = RunRequest(
+                threadId: selectedThreadID ?? UUID().uuidString, conversationHistory: context,
                 id: UUID().uuidString, question: question.trimmed, mode: mode, useDemo: useDemo,
                 maxCostUsd: maxCost, maxTotalTokens: maxTokens, participants: participants,
                 cliAssistants: local.filter { $0 != "ollama" }.map { BridgeAssistant(id: $0, label: $0) },
                 mailAssistants: useDemo ? [] : enabledMail.map {
                     BridgeMail(id: $0.id, label: $0.id, email: $0.email.trimmed, timeoutSec: $0.timeoutMinutes * 60)
                 },
-                macAppAssistants: useDemo ? [] : macMembers.map { BridgeAssistant(id: $0, label: $0) },
+                macAppAssistants: useDemo ? [] : (appleMembers + macMembers).map {
+                    BridgeAssistant(id: $0, label: $0 == "apple-local" ? "Apple 온디바이스" : $0)
+                },
                 controller: useDemo ? nil : controller
             )
             try bridge.send(request)
             error = nil
+            selectedThreadID = request.threadId
             displayedRun = nil
             liveTotals = nil
             budgetReached = false
@@ -250,6 +273,7 @@ final class CouncilViewModel: ObservableObject {
     func cancel() {
         guard isRunning, !isStopping else { return }
         isStopping = true
+        AppleModelBridge.shared.cancelAll()
         MacAppBridge.shared.cancelAll()
         sendCancellationIfReady()
     }
@@ -266,8 +290,9 @@ final class CouncilViewModel: ObservableObject {
         }
     }
 
-    func show(_ run: CouncilRun) {
-        guard !isRunning else { return }
+    func show(_ room: ConversationThread) {
+        guard !isRunning, let run = room.turns.last else { return }
+        selectedThreadID = room.id
         displayedRun = run
         activeQuestion = nil
         activeMode = nil
@@ -278,21 +303,14 @@ final class CouncilViewModel: ObservableObject {
         budgetReached = run.budgetExceeded
     }
 
-    func renameRun(_ run: CouncilRun, title: String) {
+    func renameThread(_ room: ConversationThread, title: String) {
         guard !isRunning else { return }
-        let updated = run.renamed(to: title)
-        if let index = history.firstIndex(where: { $0.id == run.id }) {
-            history[index] = updated
-        }
-        if displayedRun?.id == run.id { displayedRun = updated }
-        changeHistory { try bridge.renameRun(id: run.id, title: title) }
+        changeHistory { try bridge.renameThread(id: room.id, title: title) }
     }
 
-    func deleteRun(_ run: CouncilRun) {
+    func deleteThread(_ room: ConversationThread) {
         guard !isRunning else { return }
-        history.removeAll { $0.id == run.id }
-        if displayedRun?.id == run.id { newConversation() }
-        changeHistory { try bridge.deleteRun(id: run.id) }
+        changeHistory { try bridge.deleteThread(id: room.id) }
     }
 
     private func changeHistory(_ send: () throws -> String) {
@@ -307,6 +325,7 @@ final class CouncilViewModel: ObservableObject {
 
     func newConversation() {
         guard !isRunning else { return }
+        selectedThreadID = nil
         displayedRun = nil
         activeQuestion = nil
         activeMode = nil
@@ -330,7 +349,13 @@ final class CouncilViewModel: ObservableObject {
     }
 
     private func finish() {
+        AppleModelBridge.shared.cancelAll()
         MacAppBridge.shared.cancelAll()
+        if displayedRun == nil, let selectedThreadID {
+            displayedRun = history.first { $0.roomID == selectedThreadID }
+            self.selectedThreadID = displayedRun?.roomID
+            activeQuestion = nil
+        }
         isRunning = false
         isStopping = false
         typingLabels = []
@@ -349,17 +374,24 @@ final class CouncilViewModel: ObservableObject {
     private func receive(_ message: BridgeMessage) {
         if message.type == "mac_app_cancel", let id = message.requestId {
             queuedMacRequests.remove(id)
+            AppleModelBridge.shared.cancel(requestId: id)
             MacAppBridge.shared.cancel(requestId: id)
             return
         }
         if message.type == "mac_app_ask", let id = message.requestId,
-           let app = message.appId.flatMap(MacAssistantApp.init(rawValue:)),
+           let appID = message.appId,
            let prompt = message.prompt, let timeout = message.timeoutMs, let run = runRequestID {
             queuedMacRequests.insert(id)
             Task {
                 guard queuedMacRequests.remove(id) != nil,
-                      runRequestID == run, !isStopping, !useDemo, answerLabels.contains(app.id) else { return }
-                let answer = await MacAppBridge.shared.ask(app: app, requestId: id, prompt: prompt, timeoutMs: timeout)
+                      runRequestID == run, !isStopping, !useDemo, answerLabels.contains(appID) else { return }
+                let answer: (ok: Bool, text: String?, error: String?)
+                if appID == "apple-local" {
+                    answer = await AppleModelBridge.shared.ask(requestId: id, prompt: prompt, timeoutMs: timeout)
+                    appleAvailability = AppleModelBridge.shared.availability
+                } else if let app = MacAssistantApp(rawValue: appID) {
+                    answer = await MacAppBridge.shared.ask(app: app, requestId: id, prompt: prompt, timeoutMs: timeout)
+                } else { return }
                 guard runRequestID == run, !isStopping else { return }
                 do {
                     try bridge.sendMacAppAnswer(requestId: id, ok: answer.ok, text: answer.text, error: answer.error)
@@ -420,9 +452,12 @@ final class CouncilViewModel: ObservableObject {
         if id == historyRequestID, let runs = message.runs {
             historyChangeID = nil
             history = runs
-            if !isRunning, let selected = displayedRun,
-               let updated = runs.first(where: { $0.id == selected.id }) {
-                displayedRun = updated
+            if !isRunning, let selectedThreadID {
+                if let updated = runs.first(where: { $0.roomID == selectedThreadID }) {
+                    displayedRun = updated
+                } else {
+                    newConversation()
+                }
             }
             return
         }
@@ -446,7 +481,7 @@ final class CouncilViewModel: ObservableObject {
                 }
             case "participant.finished":
                 if event.phase == phase, let label = event.label {
-                    typingLabels.removeAll { $0 == label }
+                    typingLabels.removeAll { $0 == label || ($0 == "apple-local" && label == "Apple 온디바이스") }
                 }
             case "security.warning":
                 findings = Array(Set(findings + (event.findings ?? []))).sorted()
@@ -464,6 +499,8 @@ final class CouncilViewModel: ObservableObject {
         }
         if let run = message.run {
             apply(run)
+            history.removeAll { $0.id == run.id }
+            history.insert(run, at: 0)
             finish()
             refreshHistory()
         }

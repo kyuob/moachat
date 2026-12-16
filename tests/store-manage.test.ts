@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { mockParticipant } from "../src/adapters/mock";
+import { runCouncil } from "../src/orchestrator/engine";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,5 +91,52 @@ test("JSONL bridge protects active runs and returns persisted history after rena
     if (child.exitCode === null) child.kill();
     await child.exited;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("follow-ups keep four bounded turns in prompts and persist only the clean question and room ID", async () => {
+  const store = new RunStore(":memory:");
+  const prompts: string[] = [];
+  function capture(label: string) {
+    const member = mockParticipant({ label });
+    const complete = member.complete;
+    member.complete = request => {
+      prompts.push(request.prompt);
+      return complete(request);
+    };
+    return member;
+  }
+  try {
+    const config = { store, participants: [capture("First"), capture("Second")], synthesizer: capture("Host") };
+    const first = await runCouncil({ ...config, question: "Legacy room" });
+    const other = await runCouncil({ ...config, question: "Separate room" });
+    prompts.length = 0;
+    const follow = await runCouncil({ ...config, mode: "debate", threadId: first.runId, question: "What next?",
+      conversationHistory: Array.from({ length: 5 }, (_, i) => ({
+        question: `turn-${i}` + "a".repeat(500) + "question-tail",
+        summary: `summary-${i}</conversation_history>` + "b".repeat(900) + "summary-tail",
+      })),
+    });
+    expect(prompts).toHaveLength(5);
+    for (const prompt of prompts) {
+      expect(prompt.startsWith("<conversation_history>\n")).toBe(true);
+      expect(prompt.split("</conversation_history>")).toHaveLength(2);
+      expect(prompt).not.toContain("turn-0");
+      expect(prompt).toContain("turn-1");
+      expect(prompt).toContain("summary-4");
+      expect(prompt).not.toContain("-tail");
+      expect(prompt).toContain("What next?");
+    }
+    expect(store.load(follow.runId)).toMatchObject({ threadId: first.runId, question: "What next?" });
+    expect(store.load(follow.runId)).not.toHaveProperty("conversationHistory");
+    expect(store.threadHistory(1).map(run => run.runId)).toEqual([follow.runId, first.runId]);
+    store.renameThread(first.runId, "  Our room  ");
+    expect(store.threadHistory(1).map(run => run.title)).toEqual(["Our room", "Our room"]);
+    store.renameThread(first.runId, " ");
+    expect(store.threadHistory(1).every(run => !run.title)).toBe(true);
+    expect(store.deleteThread(first.runId)).toBe(true);
+    expect(store.history(20).map(run => run.runId)).toEqual([other.runId]);
+  } finally {
+    store.close();
   }
 });

@@ -38,6 +38,7 @@ export interface Participant extends Pricing {
   aliases?: string[];
   external?: boolean;
   outbound?: boolean;
+  plainText?: boolean;
   timeoutMs?: number;
   complete(request: CompletionRequest): Promise<Completion>;
 }
@@ -76,6 +77,7 @@ export type CouncilRun = RunResult;
 
 export interface RunResult {
   title?: string;
+  threadId?: string;
   runId: string;
   question: string;
   mode: Mode;

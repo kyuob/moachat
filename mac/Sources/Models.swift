@@ -163,6 +163,11 @@ struct AssistantProfile {
         let base = label.hasPrefix("synthesis-")
             ? String(label.dropFirst("synthesis-".count))
             : label.components(separatedBy: " · 종합")[0].components(separatedBy: " (종합)")[0]
+        if base == "apple-local" || base == "Apple 온디바이스" {
+            return Self(displayName: "Apple 온디바이스", avatar: "50_alpaca", tint: CouncilTheme.mint,
+                        sourceChip: "Apple Intelligence", connection: .local)
+                .customized(name: nicknames["apple-local"], avatar: avatars["apple-local"])
+        }
         if let local = LocalOption.all.first(where: { $0.id == base }) {
             return local.profile.customized(name: nicknames[base], avatar: avatars[base])
         }
@@ -298,7 +303,14 @@ enum BridgeAction: String, Encodable {
     case installMCP = "install_mcp"
 }
 
+struct ConversationTurn: Encodable {
+    let question: String
+    let summary: String
+}
+
 struct RunRequest: Encodable {
+    let threadId: String
+    let conversationHistory: [ConversationTurn]
     let id: String
     let type = "run"
     let question: String
@@ -316,6 +328,7 @@ struct RunRequest: Encodable {
 struct HistoryRequest: Encodable {
     let id = UUID().uuidString
     let type = "history"
+    let groupByThread = true
     let limit = 20
 }
 
@@ -358,6 +371,8 @@ struct CritiqueEntry: Decodable, Identifiable {
 }
 
 struct CouncilRun: Decodable, Identifiable {
+    let threadId: String?
+    var roomID: String { threadId ?? id }
     let title: String?
     let runId: String
     let question: String
@@ -374,19 +389,6 @@ struct CouncilRun: Decodable, Identifiable {
     let ledger: [RunLedgerEntry]?
     var id: String { runId }
 
-    var displayTitle: String {
-        guard let name = title?.trimmed, !name.isEmpty else { return question }
-        return name
-    }
-
-    func renamed(to title: String) -> CouncilRun {
-        let name = title.trimmed
-        return CouncilRun(title: name.isEmpty ? nil : name, runId: runId, question: question,
-                          mode: mode, status: status, createdAt: createdAt, limits: limits,
-                          budgetExceeded: budgetExceeded, answers: answers, critiques: critiques,
-                          synthesis: synthesis, comparison: comparison, totals: totals, ledger: ledger)
-    }
-
     var date: Date? {
         guard let createdAt else { return nil }
         let parser = ISO8601DateFormatter()
@@ -398,6 +400,23 @@ struct CouncilRun: Decodable, Identifiable {
     var synthesisLabel: String? {
         guard !budgetExceeded else { return nil }
         return ledger?.first { $0.phase == "synthesis" }?.label
+    }
+}
+
+struct ConversationThread: Identifiable {
+    let id: String
+    let turns: [CouncilRun]
+    var displayTitle: String {
+        turns.reversed().compactMap { $0.title?.trimmed }.first { !$0.isEmpty } ?? turns.first?.question ?? ""
+    }
+
+    // SQLite returns newest first, using rowid to break ties.
+    static func grouped(_ history: [CouncilRun]) -> [Self] {
+        var rooms = Dictionary(grouping: history, by: \.roomID)
+        return history.compactMap { run in
+            guard let turns = rooms.removeValue(forKey: run.roomID) else { return nil }
+            return Self(id: run.roomID, turns: Array(turns.reversed()))
+        }
     }
 }
 

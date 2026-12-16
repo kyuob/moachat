@@ -123,26 +123,15 @@ struct ChatTimeline: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 16) {
-                    if let question = council.displayedRun?.question ?? council.activeQuestion {
-                        Text(question)
-                            .textSelection(.enabled)
-                            .padding(.horizontal, 15)
-                            .padding(.vertical, 11)
-                            .background {
-                                ChatSurface(fill: CouncilTheme.userBubble, cornerRadius: 17,
-                                            border: CouncilTheme.userBubbleBorder)
-                            }
-                            .frame(maxWidth: 520, alignment: .trailing)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    notices
-
-                    if let run = council.displayedRun {
+                    ForEach(council.displayedThreadRuns) { run in
+                        let current = run.id == council.displayedRun?.id
+                        userBubble(run.question)
+                        if current { notices }
                         ForEach(run.answers.map { ChatRow(id: "\(run.id)-answer-\($0.response)", entry: $0) }) { row in
                             AssistantBubble(profile: profile(row.entry), answer: row.entry.value, error: row.entry.error)
                         }
-                        if !run.critiques.isEmpty || (council.isRunning && council.phase == "critique") {
-                            systemPill("서로 검토 중", icon: "magnifyingglass")
+                        if !run.critiques.isEmpty || (current && council.isRunning && council.phase == "critique") {
+                            systemPill(current && council.isRunning && council.phase == "critique" ? "서로 검토 중" : "상호 검토", icon: "magnifyingglass")
                         }
                         ForEach(run.critiques.map { ChatRow(id: "\(run.id)-critique-\($0.reviewer)", entry: $0) }) { row in
                             let entry = row.entry
@@ -151,22 +140,27 @@ struct ChatTimeline: View {
                                                 answer: namedReview(entry.value, in: run), error: entry.error)
                             }
                         }
-                        if !council.isRunning, run.status != "running" {
+                        if run.status != "running" {
                             summary(run)
                         }
                     }
 
                     if council.isRunning {
+                        if council.displayedRun == nil, let question = council.activeQuestion {
+                            userBubble(question)
+                            notices
+                        }
                         progress
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Color.clear.frame(height: 1).id("chat-bottom")
                 }
-                .id(council.displayedRun?.id ?? "draft")
+                .id(council.selectedThreadID ?? "draft")
                 .padding(22)
                 .frame(maxWidth: 880)
                 .frame(maxWidth: .infinity)
             }
+            .onAppear { proxy.scrollTo("chat-bottom", anchor: .bottom) }
             .onChange(of: scrollTrigger) { _ in
                 // Allow the new rows to reach the scroll view before locating the bottom.
                 DispatchQueue.main.async {
@@ -181,6 +175,19 @@ struct ChatTimeline: View {
             }
         }
         .background(CouncilTheme.canvas)
+    }
+
+    private func userBubble(_ question: String) -> some View {
+        Text(question)
+            .textSelection(.enabled)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 11)
+            .background {
+                ChatSurface(fill: CouncilTheme.userBubble, cornerRadius: 17,
+                            border: CouncilTheme.userBubbleBorder)
+            }
+            .frame(maxWidth: 520, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder

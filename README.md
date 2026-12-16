@@ -17,6 +17,11 @@
 
 ---
 
+## New in v0.2.0
+
+- **Apple on-device assistant** uses Apple Foundation Models on supported Macs with Apple Intelligence enabled on macOS 26+. Build with an SDK that includes FoundationModels to use it for answers, peer review, or moderation.
+- **Same-room follow-ups** share up to four recent questions and summaries with the selected assistants. Choose **새 대화** for a fresh start. For an entirely on-device conversation, select only Apple as participant and moderator.
+
 ## Why MoaChat?
 
 - **Zero API keys required to start**: Automatically discovers official CLI tools already signed in on your Mac (`codex` → Dots, `claude` → Duet, `agy`/`gemini` → Spark) and local free models (`Ollama` → Kanana).

@@ -5,6 +5,8 @@ import { open, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { CouncilRun, RunResult } from "../types";
 
+const roomKey = "COALESCE(json_extract(state, '$.threadId'), id)";
+
 export class RunStore {
   private readonly db: Database;
   private readonly revisions = new WeakMap<RunResult, number>();
@@ -59,6 +61,32 @@ export class RunStore {
     return this.db.query<{ state: string }, [number]>(
       "SELECT state FROM runs ORDER BY json_extract(state, '$.createdAt') DESC, rowid DESC LIMIT ?",
     ).all(limit).map(({ state }) => JSON.parse(state));
+  }
+
+  threadHistory(limit: number): RunResult[] {
+    return this.db.query<{ state: string }, [number]>(`
+      WITH turns AS (
+        SELECT rowid AS seq, state, ${roomKey} AS room, json_extract(state, '$.createdAt') AS created FROM runs
+      )
+      SELECT state FROM turns WHERE room IN (
+        SELECT room FROM (
+          SELECT room, created, seq, row_number() OVER (PARTITION BY room ORDER BY created DESC, seq DESC) AS position
+          FROM turns
+        ) WHERE position = 1 ORDER BY created DESC, seq DESC LIMIT ?
+      ) ORDER BY created DESC, seq DESC
+    `).all(limit).map(({ state }) => JSON.parse(state));
+  }
+
+  renameThread(id: string, title: string): void {
+    validateId(id);
+    const update = title.trim() ? "json_set(state, '$.title', ?)" : "json_remove(state, '$.title')";
+    const args = title.trim() ? [title.trim(), id] : [id];
+    this.db.query(`UPDATE runs SET state = ${update}, revision = revision + 1 WHERE ${roomKey} = ?`).run(...args);
+  }
+
+  deleteThread(id: string): boolean {
+    validateId(id);
+    return this.db.query(`DELETE FROM runs WHERE ${roomKey} = ?`).run(id).changes > 0;
   }
 
   deleteRun(id: string): boolean {

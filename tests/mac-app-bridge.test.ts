@@ -106,3 +106,63 @@ test("CLI rejects unknown Mac apps and accepts Muse answers by requestId over JS
     await child.exited;
   }
 });
+
+test("apple-local answers, critiques Muse and controls synthesis over JSONL without outbound warnings", async () => {
+  const { bridge } = setup();
+  expect(createMacAppParticipant({ bridge, appId: "apple-local" })).toMatchObject({
+    label: "Apple 온디바이스", outbound: false,
+  });
+  const child = Bun.spawn([process.execPath, "src/cli.ts", "bridge"], {
+    env: { ...process.env, AI_COUNCIL_DB: ":memory:" },
+    stdin: "pipe", stdout: "pipe", stderr: "pipe",
+  });
+  const send = (message: object) => {
+    child.stdin.write(JSON.stringify(message) + "\n");
+    child.stdin.flush();
+  };
+  const timer = setTimeout(() => child.kill(), 4000);
+  try {
+    send({ type: "run", id: "apple", mode: "debate", question: "user@example.org",
+      threadId: "room", conversationHistory: [{ question: "Earlier?", summary: "Earlier answer" }],
+      macAppAssistants: [{ id: "apple-local" }, { id: "muse-app" }], controller: "apple-local" });
+    const prompts: string[] = [];
+    const warnings: string[] = [];
+    let buffer = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of child.stdout) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop()!;
+      for (const line of lines) {
+        const message = JSON.parse(line);
+        if (message.type === "error") throw new Error(message.message);
+        if (message.event?.type === "security.warning") warnings.push(message.event.label);
+        if (message.type === "mac_app_ask") {
+          const apple = message.appId === "apple-local";
+          if (apple) prompts.push(message.prompt);
+          send({ action: "mac_app_answer", requestId: message.requestId, ok: true,
+            text: apple ? "reply " + prompts.length : "Muse reply" });
+        }
+        if (message.type === "result") {
+          expect(prompts).toHaveLength(3);
+          expect(prompts[0]).toContain("Earlier answer");
+          expect(prompts[1]).toContain("Critique each peer");
+          expect(prompts[2]).toContain("Synthesize the evidence");
+          expect(warnings).toEqual(["muse-app"]);
+          expect(message.run).toMatchObject({ threadId: "room", question: "user@example.org",
+            synthesis: { answer: "reply 3" }, totals: { costUsd: 0 } });
+          expect(message.run.answers[0]).toMatchObject({ source: "model", value: { answer: "reply 1" } });
+          expect(message.run.critiques).toHaveLength(1);
+          expect(message.run.critiques[0].value.answer).toBe("reply 2");
+          return;
+        }
+      }
+    }
+    throw new Error("Missing Apple bridge result");
+  } finally {
+    clearTimeout(timer);
+    child.stdin.end();
+    if (child.exitCode === null) child.kill();
+    await child.exited;
+  }
+});

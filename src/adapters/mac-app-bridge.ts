@@ -1,10 +1,10 @@
 import type { Participant } from "../types";
 
-export type MacAppId = "muse-app";
+export type MacAppId = "muse-app" | "apple-local";
 const defaultTimeoutMs = 120_000;
 
 export function isMacAppId(value: unknown): value is MacAppId {
-  return value === "muse-app";
+  return value === "muse-app" || value === "apple-local";
 }
 
 type Message =
@@ -62,6 +62,16 @@ export class MacAppBridge {
 export function createMacAppParticipant({ bridge, appId, label, timeoutMs = defaultTimeoutMs }: {
   bridge: MacAppBridge; appId: MacAppId; label?: string; timeoutMs?: number;
 }): Participant {
+  if (appId === "apple-local") {
+    return {
+      label: label || "Apple 온디바이스", aliases: ["Apple Intelligence", "apple-local"],
+      outbound: false, plainText: true, timeoutMs: timeoutMs + 1000,
+      async complete({ system, prompt, signal }) {
+        const text = await bridge.requestAsk(appId, [system, prompt].filter(Boolean).join("\n\n"), signal, timeoutMs);
+        return { text, inputTokens: 0, outputTokens: 0 };
+      },
+    };
+  }
   return {
     label: label || appId,
     aliases: ["Meta Muse"], external: true, outbound: true, timeoutMs: timeoutMs + 1000,

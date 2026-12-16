@@ -28,9 +28,9 @@ struct ContentView: View {
     @ObservedObject var council: CouncilViewModel
     @StateObject private var nicknames = RoomNicknames()
     @ViewState private var showSettings = false
-    @ViewState private var renamingRun: CouncilRun?
+    @ViewState private var renamingThread: ConversationThread?
     @ViewState private var draftTitle = ""
-    @ViewState private var deletingRun: CouncilRun?
+    @ViewState private var deletingThread: ConversationThread?
     @FocusState private var composerFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("appAppearance") private var appearanceRaw = AppAppearance.system.rawValue
@@ -74,7 +74,7 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) {
             RoomSettings(council: council, nicknames: nicknames, appearance: appearanceSelection)
         }
-        .sheet(item: $renamingRun) { run in
+        .sheet(item: $renamingThread) { run in
             VStack(alignment: .leading, spacing: 14) {
                 Text("대화방 이름 변경").font(.headline)
                 TextField("대화방 이름", text: $draftTitle)
@@ -84,11 +84,11 @@ struct ContentView: View {
                     .foregroundStyle(CouncilTheme.inkSecondary)
                 HStack {
                     Spacer()
-                    Button("취소") { renamingRun = nil }
+                    Button("취소") { renamingThread = nil }
                         .keyboardShortcut(.cancelAction)
                     Button("저장") {
-                        council.renameRun(run, title: draftTitle)
-                        renamingRun = nil
+                        council.renameThread(run, title: draftTitle)
+                        renamingThread = nil
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(council.isRunning)
@@ -100,10 +100,10 @@ struct ContentView: View {
             .foregroundStyle(CouncilTheme.inkPrimary)
         }
         .alert("대화방을 삭제할까요?", isPresented: Binding(
-            get: { deletingRun != nil },
-            set: { if !$0 { deletingRun = nil } }
-        ), presenting: deletingRun) { run in
-            Button("삭제", role: .destructive) { council.deleteRun(run) }
+            get: { deletingThread != nil },
+            set: { if !$0 { deletingThread = nil } }
+        ), presenting: deletingThread) { run in
+            Button("삭제", role: .destructive) { council.deleteThread(run) }
                 .disabled(council.isRunning)
             Button("취소", role: .cancel) {}
         } message: { run in
@@ -112,16 +112,16 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private func conversationActions(_ run: CouncilRun) -> some View {
+    private func conversationActions(_ run: ConversationThread) -> some View {
         Button {
             draftTitle = run.displayTitle
-            renamingRun = run
+            renamingThread = run
         } label: {
             Label("이름 변경", systemImage: "pencil")
         }
         .disabled(council.isRunning)
         Button(role: .destructive) {
-            deletingRun = run
+            deletingThread = run
         } label: {
             Label("삭제", systemImage: "trash")
         }
@@ -160,8 +160,8 @@ struct ContentView: View {
                             .foregroundStyle(CouncilTheme.inkSecondary)
                             .padding(.horizontal, 6)
                     }
-                    ForEach(council.history) { run in
-                        let isSelected = council.displayedRun?.id == run.id
+                    ForEach(council.threads) { run in
+                        let isSelected = council.selectedThreadID == run.id
                         let rowShape = RoundedRectangle(cornerRadius: 10)
                         HStack(spacing: 4) {
                             Button { council.show(run) } label: {
@@ -170,7 +170,11 @@ struct ContentView: View {
                                         .font(.callout.weight(isSelected ? .semibold : .regular))
                                         .foregroundStyle(CouncilTheme.inkPrimary)
                                         .lineLimit(2)
-                                    if let date = run.date {
+                                    if run.turns.count > 1 {
+                                        Text("대화 \(run.turns.count)회")
+                                            .font(.caption).foregroundStyle(CouncilTheme.inkSecondary)
+                                    }
+                                    if let date = run.turns.last?.date {
                                         Text(date, style: .relative)
                                             .font(.caption)
                                             .foregroundStyle(CouncilTheme.inkSecondary)
@@ -264,6 +268,8 @@ struct ContentView: View {
     }
 
     private var composer: some View {
+        let placeholder = council.selectedThreadID == nil
+            ? "비서들에게 물어볼 내용을 적어 주세요…" : "이 대화방에서 이어서 물어보세요…"
         let card = RoundedRectangle(cornerRadius: 18)
         return VStack(alignment: .leading, spacing: 9) {
             if let error = council.error {
@@ -278,9 +284,9 @@ struct ContentView: View {
             }
             HStack(alignment: .bottom, spacing: 10) {
                 TextField(
-                    "비서들에게 물어볼 내용을 적어 주세요…",
+                    placeholder,
                     text: $council.question,
-                    prompt: Text("비서들에게 물어볼 내용을 적어 주세요…").foregroundColor(CouncilTheme.inkSecondary),
+                    prompt: Text(placeholder).foregroundColor(CouncilTheme.inkSecondary),
                     axis: .vertical
                 )
                 .textFieldStyle(.plain)
@@ -484,17 +490,50 @@ private struct RoomSettings: View {
                     ProgressView().controlSize(.small)
                     Text("비서를 찾고 있어요…")
                 } else {
-                    Text(council.discoveryError ?? "별도 키 없이 쓸 수 있는 비서가 \(council.readyIDs.count)명 있어요.")
+                    Text(council.discoveryError ?? "별도 키 없이 쓸 수 있는 비서가 \(council.readyIDs.count + (council.appleAvailability == .available ? 1 : 0))명 있어요.")
                 }
                 Spacer()
                 Button("다시 찾기") { council.discover() }
                     .disabled(council.discoveryID != nil || council.installID != nil)
             }
+            appleRow
             ForEach(LocalOption.all) { option in
                 localRow(option)
             }
             Text("설치하고 로그인한 뒤 ‘다시 찾기’를 눌러 주세요. 선택한 비서에게는 실제 비서 연결 모드에서만 질문을 보내요.")
                 .font(.caption).foregroundStyle(CouncilTheme.inkSecondary)
+        }
+    }
+
+    private var appleRow: some View {
+        let id = "apple-local"
+        let status = council.appleAvailability
+        let profile = AssistantProfile.resolve(id, nicknames: [:], avatars: council.avatars, mail: [])
+        return HStack(spacing: 10) {
+            AvatarPicker(assistant: profile.displayName, selection: profile.avatar) {
+                council.setAvatar($0, for: id)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Apple 온디바이스 (Apple Intelligence)").font(.callout.weight(.medium))
+                TextField("별명", text: nicknames.binding(for: id), prompt: Text("별명 · Apple 온디바이스"))
+                    .labelsHidden().textFieldStyle(.plain).accessibilityLabel("Apple 온디바이스 별명")
+            }
+            Spacer()
+            if status == .available {
+                Toggle(status.statusText, isOn: Binding(
+                    get: { council.enabledLocal.contains(id) },
+                    set: { council.setLocal(id, enabled: $0) }
+                ))
+                .toggleStyle(.checkbox).font(.caption.weight(.medium))
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(CouncilTheme.mint.opacity(0.28), in: Capsule())
+            } else if status.canOpenSettings {
+                Button(status.statusText) { AppleModelBridge.shared.openSettings() }
+            } else {
+                Text(status.statusText).font(.caption)
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(CouncilTheme.pillFill, in: Capsule())
+            }
         }
     }
 
