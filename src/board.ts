@@ -20,7 +20,8 @@ const SESSION_MS = 30 * 24 * 60 * 60_000;
 const NETWORK_FAILS = { max: 10, window: 10 * 60_000 };
 const ALL_FAILS = { max: 100, window: 24 * 60 * 60_000 };
 type Fails = { count: number; since: number };
-type Saved = { salt: string; hash: string };
+type Saved = { salt: string; hash: string; rounds?: number };
+const ROUNDS = 10_000; // a sign-in checks up to three hashes and has to fit in the free plan's 10 ms
 
 const encoder = new TextEncoder();
 const base64url = (bytes: ArrayBuffer | Uint8Array) =>
@@ -32,15 +33,15 @@ async function same(given: string, expected: string) {
   const [a, b] = (await Promise.all([given, expected].map((text) => crypto.subtle.digest("SHA-256", encoder.encode(text))))).map((sum) => new Uint8Array(sum));
   return a!.reduce((different, byte, i) => different | (byte ^ b![i]!), 0) === 0;
 }
-async function slowHash(password: string, salt: string) {
+async function slowHash(password: string, salt: string, rounds: number) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password.normalize("NFC")), "PBKDF2", false, ["deriveBits"]);
-  return base64url(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: 100_000 }, key, 256));
+  return base64url(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: rounds }, key, 256));
 }
 async function save(password: string): Promise<Saved> {
   const salt = newToken();
-  return { salt, hash: await slowHash(password, salt) };
+  return { salt, hash: await slowHash(password, salt, ROUNDS), rounds: ROUNDS };
 }
-const matches = async (password: string, saved: Saved) => same(await slowHash(password, saved.salt), saved.hash);
+const matches = async (password: string, saved: Saved) => same(await slowHash(password, saved.salt, saved.rounds ?? 100_000), saved.hash); // the first boards did not save the number
 
 /** One home usually holds a whole /64 of IPv6 addresses, so those count as one. */
 function network(address: string) {
@@ -71,6 +72,16 @@ export class Board {
     const row = this.sql.exec("SELECT value FROM settings WHERE name = ?", name).toArray()[0];
     return row && JSON.parse(row.value);
   }
+  /** Checks a password, and saves it again if it was saved with another number of rounds. */
+  private async check(name: "admin" | "password", given: string) {
+    const saved = this.get<Saved>(name);
+    if (!saved || !await matches(given, saved)) return false;
+    if (saved.rounds !== ROUNDS) {
+      const again = await save(given);
+      if (this.get<Saved>(name)?.hash === saved.hash) this.set(name, again); // unless it was changed meanwhile
+    }
+    return true;
+  }
   private set(name: string, value: unknown) {
     this.sql.exec("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", name, JSON.stringify(value));
   }
@@ -79,8 +90,7 @@ export class Board {
   private settle(admin: string) {
     if (this.settling?.admin !== admin) {
       const done = (async () => {
-        const known = this.get<Saved>("admin");
-        if (known && await matches(admin, known)) return;
+        if (await this.check("admin", admin)) return;
         const saved = await save(admin);
         this.set("admin", saved);
         this.sql.exec("DELETE FROM settings WHERE name IN ('password', 'fails')");
@@ -119,7 +129,7 @@ export class Board {
     near.count++;
     this.fails.set(from, near);
     this.set("fails", { ...all, count: all.count + 1 });
-    if (!await matches(given, this.get<Saved>("password") ?? this.get<Saved>("admin")!)) return "wrong-password";
+    if (!await this.check(this.get("password") ? "password" : "admin", given)) return "wrong-password";
     near.count--;
     const now = this.get<Fails>("fails");
     if (now) this.set("fails", { ...now, count: Math.max(0, now.count - 1) });
