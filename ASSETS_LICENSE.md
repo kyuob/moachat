@@ -1,20 +1,7 @@
-# Assets License & Provenance
+# Artwork
 
-All source code in this repository is licensed under the [MIT License](./LICENSE).
+The code in this repository is under the [MIT License](./LICENSE).
 
-## Visual Assets (`mac/Resources/` & `docs/images/`)
+The scenes in `public/art/`, the avatars in `public/avatars/` and the page icons `public/icon*.png` were made for MoaChat with OpenAI image generation through Codex. To the extent the law and the generator's terms allow, the maintainers release their rights in them under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). You can replace them with your own artwork.
 
-The following visual assets included in this repository were AI-generated specifically for the MoaChat open-source project using OpenAI image generation (`gpt-image-2` via Codex):
-
-- **50 Animal Profile Avatars**: `mac/Resources/Avatars/*.png` (256×256 optimized PNGs)
-- **macOS Application Icon**: `mac/Resources/AppIcon.icns`
-- **Repository Cover Banner**: `docs/images/cover.png`
-
-### Usage & Licensing
-
-- To the extent permitted by applicable law and the upstream generator's terms of service, the project maintainers dedicate their rights in these project assets under **CC0 1.0 Universal (Public Domain Dedication)** / MIT-compatible reuse alongside this repository.
-- Contributors may replace any avatar, icon, or banner with their own original artwork.
-
-## Third-Party Trademarks
-
-Names such as **OpenAI / ChatGPT / Codex**, **Anthropic / Claude**, **Google / Gemini**, **Meta / Meta Muse**, **Ollama**, **Apple / macOS**, and **Naver** belong to their respective trademark holders. AI Council is an independent, unofficial open-source project and is not affiliated with or endorsed by any of those organizations.
+OpenAI, ChatGPT, Anthropic, Claude, Google, Gemini, Meta, Muse and Cloudflare are names or trademarks of their owners. MoaChat is an independent, unofficial project and is not affiliated with or endorsed by any of them.

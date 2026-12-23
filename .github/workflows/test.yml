@@ -5,15 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  unit-tests:
-    runs-on: macos-latest
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - name: Run Bun test suite
-        run: bun test tests
-      - name: Build macOS app (ad-hoc)
-        run: sh mac/build.sh
-      - name: Verify app code signature
-        run: codesign --verify --deep --strict dist/MoaChat.app
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run test
